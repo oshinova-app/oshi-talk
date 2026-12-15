@@ -223,11 +223,25 @@ $("message").onkeydown=e=>{
  if(e.key==="Enter")$("send").click();
 };
 
-async function leaveRoom(){
- if(channel){await db.removeChannel(channel);channel=null}
- if(roomId)await db.rpc("end_chat",{p_room_id:roomId});
- roomId=null;partnerId=null;
- hide("chat");show("matching");
+async function leaveRoom(notify=true){
+ const oldRoomId=roomId;
+
+ roomId=null;
+ partnerId=null;
+
+ if(channel){
+  await db.removeChannel(channel);
+  channel=null;
+ }
+
+ if(notify && oldRoomId){
+  await db.rpc("end_chat",{p_room_id:oldRoomId});
+ }
+
+ hide("chat");
+ show("matching");
+ $("messages").innerHTML="";
+ status("チャットを終了しました。次の相手を探せます。");
 }
 
 $("next").onclick=async()=>{
