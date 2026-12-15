@@ -156,7 +156,8 @@ function addMessage(m){
  const div=document.createElement("div");
  div.className="msg";
  if(m.id) div.dataset.messageId=m.id;
- div.textContent=(m.sender_id===user.id?"あなた":"相手")+"： "+m.content;
+ const senderId=m.sender_id||m.user_id;
+div.textContent=(senderId===user.id?"あなた":"相手")+"： "+m.content;
  $("messages").appendChild(div);
  $("messages").scrollTop=$("messages").scrollHeight;
 }
