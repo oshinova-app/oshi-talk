@@ -164,12 +164,31 @@ function addMessage(m){
 
 function subscribe(){
  if(channel)db.removeChannel(channel);
+
  channel=db.channel("room-"+roomId)
  .on("postgres_changes",{
-  event:"INSERT",schema:"public",table:"messages",
+  event:"INSERT",
+  schema:"public",
+  table:"messages",
   filter:"room_id=eq."+roomId
  },payload=>{
   if(payload.new.user_id!==user.id)addMessage(payload.new);
+ })
+ .on("postgres_changes",{
+  event:"UPDATE",
+  schema:"public",
+  table:"chat_rooms",
+  filter:"id=eq."+roomId
+ },payload=>{
+  if(payload.new.status==="ended"){
+   if(channel)db.removeChannel(channel);
+   channel=null;
+   roomId=null;
+   partnerId=null;
+   hide("chat");
+   show("matching");
+   status("相手がチャットを終了しました");
+  }
  })
  .subscribe();
 }
