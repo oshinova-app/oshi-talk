@@ -170,17 +170,30 @@ function subscribe(){
  .subscribe();
 }
 
-$("send").onclick=async()=>{
- const content=$("message").value.trim();
- if(!content||!roomId)return;
- $("send").disabled=true;
- const {error}=await db.rpc("send_message",{
-  p_room_id:roomId,p_content:content
- });
- $("send").disabled=false;
- if(error)return status("送信エラー："+error.message);
- $("message").value="";
- await loadMessages();
+let sending = false;
+
+$("send").onclick = async () => {
+  if (sending) return;
+  const content = $("message").value.trim();
+  if (!content || !roomId) return;
+
+  sending = true;
+  $("send").disabled = true;
+
+  const { error } = await db.rpc("send_message", {
+    p_room_id: roomId,
+    p_content: content
+  });
+
+  if (error) {
+    status("送信エラー：" + error.message);
+  } else {
+    $("message").value = "";
+    await loadMessages();
+  }
+
+  sending = false;
+  $("send").disabled = false;
 };
 
 $("message").onkeydown=e=>{
