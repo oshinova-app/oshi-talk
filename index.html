@@ -151,12 +151,16 @@ async function loadMessages(){
 }
 
 function addMessage(m){
+ if(m.id && document.querySelector('[data-message-id="'+m.id+'"]')) return;
+
  const div=document.createElement("div");
  div.className="msg";
+ if(m.id) div.dataset.messageId=m.id;
  div.textContent=(m.user_id===user.id?"あなた":"相手")+"： "+m.content;
  $("messages").appendChild(div);
  $("messages").scrollTop=$("messages").scrollHeight;
 }
+ 
 
 function subscribe(){
  if(channel)db.removeChannel(channel);
