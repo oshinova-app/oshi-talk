@@ -182,6 +182,8 @@ function subscribe(){
   if(payload.new.status==="ended"){
    if(channel)db.removeChannel(channel);
    channel=null;
+   clearInterval(messagePoll);
+   messagePoll=null;
    roomId=null;
    partnerId=null;
    hide("chat");
@@ -190,6 +192,11 @@ function subscribe(){
   }
  })
  .subscribe();
+
+ clearInterval(messagePoll);
+ messagePoll=setInterval(()=>{
+  if(roomId)loadMessages();
+ },1500);
 }
 
 let sending = false;
