@@ -21,18 +21,10 @@ button.danger{background:#e94d68;color:white}
 button:disabled{opacity:.4}
 #messages{height:300px;overflow:auto;background:#17121f;padding:12px;border-radius:10px}
 .msg{padding:9px;margin:7px 0;background:#342b43;border-radius:10px;overflow-wrap:anywhere}
-.exit-notice{
- color:#ff4d5f;
- text-align:center;
- font-weight:bold;
- padding:12px;
- margin:10px 0;
- border:1px solid #ff4d5f;
- border-radius:10px;
- background:#351923;
-}
+.exit-notice{color:#ff4d5f;text-align:center;font-weight:bold;padding:12px;margin:10px 0;border:1px solid #ff4d5f;border-radius:10px;background:#351923}
 .small{color:#aaa;font-size:12px}
 #status{text-align:center;color:#ffb5dc;min-height:25px}
+#onlineCount{text-align:center;color:#8fffc1;font-size:14px;margin:10px 0}
 .hidden{display:none}
 </style>
 </head>
@@ -40,6 +32,8 @@ button:disabled{opacity:.4}
 <main>
 <h1>OSHINOVA</h1>
 <div class="sub">推しの話で、誰かとつながろう。</div>
+
+<div id="onlineCount">オンライン：確認中…</div>
 
 <div id="setup" class="card">
 <h3>プロフィール設定</h3>
@@ -82,38 +76,93 @@ const SUPABASE_KEY="sb_publishable_0_YO9LYud48J_iMb5Mk7Gw_GbUsGBT-";
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
 let user=null,roomId=null,partnerId=null,channel=null,poll=null,messagePoll=null,searching=false;
+let presencePoll=null,onlinePoll=null;
 let loadingMessages=false;
 let lastMessageSignature="";
 let chatEnded=false;
+let sending=false;
 
 const $=id=>document.getElementById(id);
 const status=t=>$("status").textContent=t;
 const show=id=>$(id).classList.remove("hidden");
 const hide=id=>$(id).classList.add("hidden");
 
+async function heartbeat(){
+ if(!user)return;
+ const {error}=await db.rpc("heartbeat");
+ if(error)console.warn("オンライン更新エラー:",error.message);
+}
+
+async function updateOnlineCount(){
+ const {data,error}=await db.rpc("get_online_count");
+ if(!error&&data!==null){
+  $("onlineCount").textContent="オンライン："+data+"人";
+ }
+}
+
+async function cleanupStaleRooms(){
+ if(!user)return;
+ const {error}=await db.rpc("cleanup_stale_rooms");
+ if(error)console.warn("オフライン整理エラー:",error.message);
+}
+
 async function init(){
  const {data,error}=await db.auth.signInAnonymously();
  if(error){status("接続エラー："+error.message);return}
+
  user=data.user;
+ await heartbeat();
+ await updateOnlineCount();
+
+ presencePoll=setInterval(heartbeat,15000);
+ onlinePoll=setInterval(async()=>{
+  await cleanupStaleRooms();
+  await updateOnlineCount();
+ },10000);
+
  status("接続しました");
 }
 init();
 
 $("save").onclick=async()=>{
  if(!user)return status("接続中です。少し待ってください");
+
  const nickname=$("nickname").value.trim();
  const genre=$("genre").value;
+
  if(!nickname||!genre)return status("ニックネームとジャンルを入力してください");
+
  const {error}=await db.from("profiles").upsert({
-  id:user.id,nickname,genre,favorite_group:$("favorite").value.trim()
+  id:user.id,
+  nickname,
+  genre,
+  favorite_group:$("favorite").value.trim()
  });
+
  if(error)return status("保存エラー："+error.message);
- hide("setup");show("matching");status("プロフィールを保存しました");
+
+ hide("setup");
+ show("matching");
+ status("プロフィールを保存しました");
 };
 
 async function findMatch(){
- const {data,error}=await db.rpc("find_match",{p_genre:$("genre").value});
- if(error){status("マッチングエラー："+error.message);searching=false;return}
+ if(!user)return;
+
+ await heartbeat();
+ await cleanupStaleRooms();
+
+ const {data,error}=await db.rpc("find_match",{
+  p_genre:$("genre").value
+ });
+
+ if(error){
+  status("マッチングエラー："+error.message);
+  searching=false;
+  clearInterval(poll);
+  return;
+ }
+
  if(data){
   roomId=data;
   chatEnded=false;
@@ -122,21 +171,31 @@ async function findMatch(){
   $("send").disabled=false;
   $("messages").innerHTML="";
   lastMessageSignature="";
+
   await loadPartner();
   await loadMessages(true);
-  hide("matching");show("chat");
+
+  hide("matching");
+  show("chat");
   status("マッチングしました！");
   subscribe();
+
   searching=false;
+  clearInterval(poll);
+  poll=null;
  }
 }
 
 $("start").onclick=async()=>{
  if(searching)return;
+
  searching=true;
  status("相手を探しています…");
+
  await findMatch();
+
  if(!searching)return;
+
  clearInterval(poll);
  poll=setInterval(async()=>{
   if(searching)await findMatch();
@@ -147,39 +206,55 @@ $("cancel").onclick=async()=>{
  searching=false;
  clearInterval(poll);
  poll=null;
+
  await db.rpc("cancel_matching");
+
  status("マッチングをキャンセルしました");
 };
 
 async function loadPartner(){
  const currentRoom=roomId;
+
  const {data}=await db.from("room_members")
   .select("user_id")
   .eq("room_id",currentRoom)
   .neq("user_id",user.id);
+
  if(!data||!data.length)return;
+
  partnerId=data[0].user_id;
+
  const {data:p}=await db.from("profiles")
-  .select("nickname").eq("id",partnerId).maybeSingle();
+  .select("nickname")
+  .eq("id",partnerId)
+  .maybeSingle();
+
  $("partner").textContent=p?.nickname||"マッチング相手";
 }
 
 function showExitNotice(){
  if($("messages").querySelector(".exit-notice"))return;
+
  const notice=document.createElement("div");
  notice.className="exit-notice";
  notice.textContent="相手が退出しました";
+
  $("messages").appendChild(notice);
  $("messages").scrollTop=$("messages").scrollHeight;
 }
 
 async function loadMessages(force=false){
  const currentRoom=roomId;
+
  if(!currentRoom||loadingMessages||chatEnded)return;
+
  loadingMessages=true;
 
  try{
-  const {data,error}=await db.rpc("get_chat_messages",{p_room_id:currentRoom});
+  const {data,error}=await db.rpc("get_chat_messages",{
+   p_room_id:currentRoom
+  });
+
   if(roomId!==currentRoom)return;
 
   if(error){
@@ -206,11 +281,15 @@ async function loadMessages(force=false){
 
 function addMessage(m){
  if(m.id&&document.querySelector('[data-message-id="'+m.id+'"]'))return;
+
  const div=document.createElement("div");
  div.className="msg";
+
  if(m.id)div.dataset.messageId=m.id;
+
  const senderId=m.sender_id||m.user_id;
  div.textContent=(senderId===user.id?"あなた":"相手")+"： "+m.content;
+
  $("messages").appendChild(div);
  $("messages").scrollTop=$("messages").scrollHeight;
 }
@@ -218,6 +297,7 @@ function addMessage(m){
 function stopMessageUpdates(){
  clearInterval(messagePoll);
  messagePoll=null;
+
  if(channel){
   db.removeChannel(channel);
   channel=null;
@@ -296,26 +376,35 @@ function subscribe(){
  },1000);
 }
 
-document.addEventListener("visibilitychange",()=>{
- if(!document.hidden&&roomId&&!chatEnded){
-  loadMessages(true);
-  checkRoomStatus(roomId);
+document.addEventListener("visibilitychange",async()=>{
+ if(!document.hidden){
+  await heartbeat();
+  await updateOnlineCount();
+  await cleanupStaleRooms();
+
+  if(roomId&&!chatEnded){
+   loadMessages(true);
+   checkRoomStatus(roomId);
+  }
  }
 });
 
-window.addEventListener("focus",()=>{
+window.addEventListener("focus",async()=>{
+ await heartbeat();
+ await updateOnlineCount();
+
  if(roomId&&!chatEnded){
   loadMessages(true);
   checkRoomStatus(roomId);
  }
 });
 
-let sending=false;
-
 $("send").onclick=async()=>{
  if(sending||chatEnded)return;
+
  const content=$("message").value.trim();
  const currentRoom=roomId;
+
  if(!content||!currentRoom)return;
 
  sending=true;
@@ -358,16 +447,21 @@ async function leaveRoom(notify=true){
  lastMessageSignature="";
 
  if(notify&&oldRoomId){
-  const {error}=await db.rpc("end_chat",{p_room_id:oldRoomId});
+  const {error}=await db.rpc("end_chat",{
+   p_room_id:oldRoomId
+  });
+
   if(error)status("退出処理エラー："+error.message);
  }
 
  hide("chat");
  show("matching");
+
  $("messages").innerHTML="";
  $("message").disabled=false;
  $("message").placeholder="メッセージを入力";
  $("send").disabled=false;
+
  status("チャットを終了しました。次の相手を探せます。");
 }
 
@@ -379,20 +473,30 @@ $("next").onclick=async()=>{
 
 $("block").onclick=async()=>{
  if(!partnerId||!confirm("この相手をブロックしますか？"))return;
- const {error}=await db.rpc("block_user",{p_blocked_id:partnerId});
+
+ const {error}=await db.rpc("block_user",{
+  p_blocked_id:partnerId
+ });
+
  if(error)return status("ブロックエラー："+error.message);
+
  await leaveRoom();
  status("ブロックしました");
 };
 
 $("report").onclick=async()=>{
  if(!partnerId)return;
+
  const reason=prompt("通報理由を入力してください");
  if(!reason)return;
+
  const {error}=await db.rpc("report_user",{
-  p_reported_id:partnerId,p_reason:reason
+  p_reported_id:partnerId,
+  p_reason:reason
  });
+
  if(error)return status("通報エラー："+error.message);
+
  status("通報を送信しました");
 };
 </script>
