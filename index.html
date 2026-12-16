@@ -1,4 +1,5 @@
 
+
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -20,6 +21,16 @@ button.danger{background:#e94d68;color:white}
 button:disabled{opacity:.4}
 #messages{height:300px;overflow:auto;background:#17121f;padding:12px;border-radius:10px}
 .msg{padding:9px;margin:7px 0;background:#342b43;border-radius:10px;overflow-wrap:anywhere}
+.exit-notice{
+ color:#ff4d5f;
+ text-align:center;
+ font-weight:bold;
+ padding:12px;
+ margin:10px 0;
+ border:1px solid #ff4d5f;
+ border-radius:10px;
+ background:#351923;
+}
 .small{color:#aaa;font-size:12px}
 #status{text-align:center;color:#ffb5dc;min-height:25px}
 .hidden{display:none}
@@ -73,6 +84,7 @@ const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 let user=null,roomId=null,partnerId=null,channel=null,poll=null,messagePoll=null,searching=false;
 let loadingMessages=false;
 let lastMessageSignature="";
+let chatEnded=false;
 
 const $=id=>document.getElementById(id);
 const status=t=>$("status").textContent=t;
@@ -104,6 +116,12 @@ async function findMatch(){
  if(error){status("マッチングエラー："+error.message);searching=false;return}
  if(data){
   roomId=data;
+  chatEnded=false;
+  $("message").disabled=false;
+  $("message").placeholder="メッセージを入力";
+  $("send").disabled=false;
+  $("messages").innerHTML="";
+  lastMessageSignature="";
   await loadPartner();
   await loadMessages(true);
   hide("matching");show("chat");
@@ -119,6 +137,7 @@ $("start").onclick=async()=>{
  status("相手を探しています…");
  await findMatch();
  if(!searching)return;
+ clearInterval(poll);
  poll=setInterval(async()=>{
   if(searching)await findMatch();
  },2500);
@@ -145,14 +164,22 @@ async function loadPartner(){
  $("partner").textContent=p?.nickname||"マッチング相手";
 }
 
+function showExitNotice(){
+ if($("messages").querySelector(".exit-notice"))return;
+ const notice=document.createElement("div");
+ notice.className="exit-notice";
+ notice.textContent="相手が退出しました";
+ $("messages").appendChild(notice);
+ $("messages").scrollTop=$("messages").scrollHeight;
+}
+
 async function loadMessages(force=false){
  const currentRoom=roomId;
- if(!currentRoom||loadingMessages)return;
+ if(!currentRoom||loadingMessages||chatEnded)return;
  loadingMessages=true;
 
  try{
   const {data,error}=await db.rpc("get_chat_messages",{p_room_id:currentRoom});
-
   if(roomId!==currentRoom)return;
 
   if(error){
@@ -167,6 +194,7 @@ async function loadMessages(force=false){
    lastMessageSignature=signature;
    $("messages").innerHTML="";
    messages.forEach(addMessage);
+   if(chatEnded)showExitNotice();
    $("messages").scrollTop=$("messages").scrollHeight;
   }
  }catch(e){
@@ -178,7 +206,6 @@ async function loadMessages(force=false){
 
 function addMessage(m){
  if(m.id&&document.querySelector('[data-message-id="'+m.id+'"]'))return;
-
  const div=document.createElement("div");
  div.className="msg";
  if(m.id)div.dataset.messageId=m.id;
@@ -191,33 +218,41 @@ function addMessage(m){
 function stopMessageUpdates(){
  clearInterval(messagePoll);
  messagePoll=null;
-
  if(channel){
   db.removeChannel(channel);
   channel=null;
  }
 }
 
-function handleRoomEnded(){
+function handleRoomEnded(currentRoom){
+ if(!roomId||roomId!==currentRoom||chatEnded)return;
+
+ chatEnded=true;
  stopMessageUpdates();
- roomId=null;
- partnerId=null;
- lastMessageSignature="";
- hide("chat");
- show("matching");
- status("相手がチャットを終了しました");
+
+ $("message").disabled=true;
+ $("message").placeholder="相手が退出しました";
+ $("send").disabled=true;
+
+ showExitNotice();
+ status("相手が退出しました");
 }
 
 async function checkRoomStatus(currentRoom){
- if(roomId!==currentRoom)return;
+ if(roomId!==currentRoom||chatEnded)return;
 
  const {data,error}=await db.from("chat_rooms")
   .select("status")
   .eq("id",currentRoom)
   .maybeSingle();
 
- if(!error&&data?.status==="ended"&&roomId===currentRoom){
-  handleRoomEnded();
+ if(error){
+  console.warn("退出状態の確認エラー:",error.message);
+  return;
+ }
+
+ if(data?.status==="ended"){
+  handleRoomEnded(currentRoom);
  }
 }
 
@@ -242,19 +277,19 @@ function subscribe(){
   table:"chat_rooms",
   filter:"id=eq."+currentRoom
  },payload=>{
-  if(payload.new.status==="ended"&&roomId===currentRoom){
-   handleRoomEnded();
+  if(payload.new.status==="ended"){
+   handleRoomEnded(currentRoom);
   }
  })
  .subscribe(state=>{
   if(state==="CHANNEL_ERROR"||state==="TIMED_OUT"){
-   status("リアルタイム接続が不安定です。自動受信を続けます。");
+   status("リアルタイム接続が不安定です。自動確認を続けます。");
   }
  });
 
  clearInterval(messagePoll);
  messagePoll=setInterval(()=>{
-  if(roomId===currentRoom){
+  if(roomId===currentRoom&&!chatEnded){
    loadMessages();
    checkRoomStatus(currentRoom);
   }
@@ -262,17 +297,23 @@ function subscribe(){
 }
 
 document.addEventListener("visibilitychange",()=>{
- if(!document.hidden&&roomId)loadMessages(true);
+ if(!document.hidden&&roomId&&!chatEnded){
+  loadMessages(true);
+  checkRoomStatus(roomId);
+ }
 });
 
 window.addEventListener("focus",()=>{
- if(roomId)loadMessages(true);
+ if(roomId&&!chatEnded){
+  loadMessages(true);
+  checkRoomStatus(roomId);
+ }
 });
 
 let sending=false;
 
 $("send").onclick=async()=>{
- if(sending)return;
+ if(sending||chatEnded)return;
  const content=$("message").value.trim();
  const currentRoom=roomId;
  if(!content||!currentRoom)return;
@@ -296,7 +337,7 @@ $("send").onclick=async()=>{
   status("送信エラー："+e.message);
  }finally{
   sending=false;
-  $("send").disabled=false;
+  $("send").disabled=chatEnded;
  }
 };
 
@@ -313,15 +354,20 @@ async function leaveRoom(notify=true){
 
  roomId=null;
  partnerId=null;
+ chatEnded=false;
  lastMessageSignature="";
 
  if(notify&&oldRoomId){
-  await db.rpc("end_chat",{p_room_id:oldRoomId});
+  const {error}=await db.rpc("end_chat",{p_room_id:oldRoomId});
+  if(error)status("退出処理エラー："+error.message);
  }
 
  hide("chat");
  show("matching");
  $("messages").innerHTML="";
+ $("message").disabled=false;
+ $("message").placeholder="メッセージを入力";
+ $("send").disabled=false;
  status("チャットを終了しました。次の相手を探せます。");
 }
 
