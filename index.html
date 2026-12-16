@@ -1,6 +1,7 @@
 
 
 
+
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -24,7 +25,8 @@ button:disabled{opacity:.4}
 .msg{padding:9px;margin:7px 0;background:#342b43;border-radius:10px;overflow-wrap:anywhere}
 .exit-notice{color:#ff4d5f;text-align:center;font-weight:bold;padding:12px;margin:10px 0;border:1px solid #ff4d5f;border-radius:10px;background:#351923}
 .small{color:#aaa;font-size:12px}
-#partnerFavorite{font-size:13px;line-height:1.5;overflow-wrap:anywhere;margin:0 0 12px;padding:10px;background:#342b43;border-radius:9px;color:#ffb5dc}
+#partnerFavorite,#partnerLocation{font-size:13px;line-height:1.5;overflow-wrap:anywhere;margin:0 0 8px;padding:10px;background:#342b43;border-radius:9px;color:#ffb5dc}
+#typingIndicator{font-size:12px;color:#ffb5dc;min-height:20px;margin:6px 2px}
 #status{text-align:center;color:#ffb5dc;min-height:25px}
 #onlineCount{text-align:center;color:#8fffc1;font-size:14px;margin:10px 0}
 .hidden{display:none}
@@ -47,6 +49,7 @@ button:disabled{opacity:.4}
 <option value="両方好き">🌈 両方好き</option>
 </select>
 <input id="favorite" maxlength="40" placeholder="好きなグループ・推し（任意）">
+<input id="location" maxlength="30" placeholder="住んでいる地域（任意・例：新潟県）">
 <button id="save">設定して始める</button>
 </div>
 
@@ -60,7 +63,9 @@ button:disabled{opacity:.4}
 <div id="chat" class="card hidden">
 <h3 id="partner">チャット</h3>
 <div id="partnerFavorite">好きなグループ・推し：読み込み中…</div>
+<div id="partnerLocation">居住地：読み込み中…</div>
 <div id="messages"></div>
+<div id="typingIndicator" aria-live="polite"></div>
 <input id="message" maxlength="500" placeholder="メッセージを入力">
 <button id="send">送信</button>
 <hr>
@@ -84,6 +89,7 @@ let loadingMessages=false;
 let lastMessageSignature="";
 let chatEnded=false;
 let sending=false;
+let typingTimeout=null,remoteTypingTimeout=null;
 
 const $=id=>document.getElementById(id);
 const status=t=>$("status").textContent=t;
@@ -139,7 +145,8 @@ $("save").onclick=async()=>{
   id:user.id,
   nickname,
   genre,
-  favorite_group:$("favorite").value.trim()
+  favorite_group:$("favorite").value.trim(),
+  location:$("location").value.trim()
  });
 
  if(error)return status("保存エラー："+error.message);
@@ -228,13 +235,14 @@ async function loadPartner(){
  partnerId=data[0].user_id;
 
  const {data:p,error}=await db.from("profiles")
-  .select("nickname,favorite_group")
+  .select("nickname,favorite_group,location")
   .eq("id",partnerId)
   .maybeSingle();
 
  if(error){
   $("partner").textContent="マッチング相手";
   $("partnerFavorite").textContent="好きなグループ・推し：取得できませんでした";
+  $("partnerLocation").textContent="居住地：取得できませんでした";
   return;
  }
 
@@ -243,6 +251,9 @@ async function loadPartner(){
  const favorite=(p?.favorite_group||"").trim();
  $("partnerFavorite").textContent=
   "好きなグループ・推し："+(favorite||"未設定");
+
+ const location=(p?.location||"").trim();
+ $("partnerLocation").textContent="居住地："+(location||"未設定");
 }
 
 function showExitNotice(){
@@ -364,6 +375,20 @@ function subscribe(){
  },()=>{
   loadMessages(true);
  })
+ .on("broadcast",{event:"typing"},({payload})=>{
+  if(payload?.user_id===user.id)return;
+
+  $("typingIndicator").textContent=
+   payload?.typing?"相手が入力中…":"";
+
+  clearTimeout(remoteTypingTimeout);
+
+  if(payload?.typing){
+   remoteTypingTimeout=setTimeout(()=>{
+    $("typingIndicator").textContent="";
+   },2500);
+  }
+ })
  .on("postgres_changes",{
   event:"UPDATE",
   schema:"public",
@@ -412,6 +437,29 @@ window.addEventListener("focus",async()=>{
  }
 });
 
+async function sendTyping(isTyping){
+ if(!channel||!roomId||chatEnded)return;
+
+ try{
+  await channel.send({
+   type:"broadcast",
+   event:"typing",
+   payload:{user_id:user.id,typing:isTyping}
+  });
+ }catch(e){}
+}
+
+$("message").addEventListener("input",()=>{
+ if(!roomId||chatEnded)return;
+
+ sendTyping(true);
+
+ clearTimeout(typingTimeout);
+ typingTimeout=setTimeout(()=>{
+  sendTyping(false);
+ },1800);
+});
+
 $("send").onclick=async()=>{
  if(sending||chatEnded)return;
 
@@ -421,6 +469,8 @@ $("send").onclick=async()=>{
  if(!content||!currentRoom)return;
 
  sending=true;
+ clearTimeout(typingTimeout);
+ sendTyping(false);
  $("send").disabled=true;
 
  try{
@@ -457,6 +507,11 @@ async function leaveRoom(notify=true){
  roomId=null;
  partnerId=null;
  chatEnded=false;
+
+ clearTimeout(typingTimeout);
+ clearTimeout(remoteTypingTimeout);
+ $("typingIndicator").textContent="";
+
  lastMessageSignature="";
 
  if(notify&&oldRoomId){
