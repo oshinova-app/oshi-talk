@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -207,6 +208,19 @@ function handleRoomEnded(){
  status("相手がチャットを終了しました");
 }
 
+async function checkRoomStatus(currentRoom){
+ if(roomId!==currentRoom)return;
+
+ const {data,error}=await db.from("chat_rooms")
+  .select("status")
+  .eq("id",currentRoom)
+  .maybeSingle();
+
+ if(!error&&data?.status==="ended"&&roomId===currentRoom){
+  handleRoomEnded();
+ }
+}
+
 function subscribe(){
  stopMessageUpdates();
 
@@ -240,7 +254,10 @@ function subscribe(){
 
  clearInterval(messagePoll);
  messagePoll=setInterval(()=>{
-  if(roomId===currentRoom)loadMessages();
+  if(roomId===currentRoom){
+   loadMessages();
+   checkRoomStatus(currentRoom);
+  }
  },1000);
 }
 
