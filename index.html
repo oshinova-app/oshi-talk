@@ -69,7 +69,7 @@ const SUPABASE_URL="https://qrmycxipurbcaagubwcn.supabase.co";
 const SUPABASE_KEY="sb_publishable_0_YO9LYud48J_iMb5Mk7Gw_GbUsGBT-";
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
-let user=null,roomId=null,partnerId=null,channel=null,poll=null,searching=false;
+let user=null,roomId=null,partnerId=null,channel=null,poll=null,messagePoll=null,searching=false;
 
 const $=id=>document.getElementById(id);
 const status=t=>$("status").textContent=t;
