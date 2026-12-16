@@ -70,6 +70,8 @@ const SUPABASE_KEY="sb_publishable_0_YO9LYud48J_iMb5Mk7Gw_GbUsGBT-";
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
 let user=null,roomId=null,partnerId=null,channel=null,poll=null,messagePoll=null,searching=false;
+let loadingMessages=false;
+let lastMessageSignature="";
 
 const $=id=>document.getElementById(id);
 const status=t=>$("status").textContent=t;
@@ -102,7 +104,7 @@ async function findMatch(){
  if(data){
   roomId=data;
   await loadPartner();
-  await loadMessages();
+  await loadMessages(true);
   hide("matching");show("chat");
   status("マッチングしました！");
   subscribe();
@@ -124,14 +126,16 @@ $("start").onclick=async()=>{
 $("cancel").onclick=async()=>{
  searching=false;
  clearInterval(poll);
+ poll=null;
  await db.rpc("cancel_matching");
  status("マッチングをキャンセルしました");
 };
 
 async function loadPartner(){
+ const currentRoom=roomId;
  const {data}=await db.from("room_members")
   .select("user_id")
-  .eq("room_id",roomId)
+  .eq("room_id",currentRoom)
   .neq("user_id",user.id);
  if(!data||!data.length)return;
  partnerId=data[0].user_id;
@@ -140,89 +144,143 @@ async function loadPartner(){
  $("partner").textContent=p?.nickname||"マッチング相手";
 }
 
-async function loadMessages(){
- const {data,error}=await db.rpc("get_chat_messages",{p_room_id:roomId});
- if(error)return status("メッセージ取得エラー");
- $("messages").innerHTML="";
- (data||[]).forEach(addMessage);
- $("messages").scrollTop=$("messages").scrollHeight;
+async function loadMessages(force=false){
+ const currentRoom=roomId;
+ if(!currentRoom||loadingMessages)return;
+ loadingMessages=true;
+
+ try{
+  const {data,error}=await db.rpc("get_chat_messages",{p_room_id:currentRoom});
+
+  if(roomId!==currentRoom)return;
+
+  if(error){
+   status("受信エラー："+error.message);
+   return;
+  }
+
+  const messages=data||[];
+  const signature=messages.map(m=>m.id||m.created_at).join("|");
+
+  if(force||signature!==lastMessageSignature){
+   lastMessageSignature=signature;
+   $("messages").innerHTML="";
+   messages.forEach(addMessage);
+   $("messages").scrollTop=$("messages").scrollHeight;
+  }
+ }catch(e){
+  status("受信エラー："+e.message);
+ }finally{
+  loadingMessages=false;
+ }
 }
 
 function addMessage(m){
- if(m.id && document.querySelector('[data-message-id="'+m.id+'"]')) return;
+ if(m.id&&document.querySelector('[data-message-id="'+m.id+'"]'))return;
 
  const div=document.createElement("div");
  div.className="msg";
- if(m.id) div.dataset.messageId=m.id;
+ if(m.id)div.dataset.messageId=m.id;
  const senderId=m.sender_id||m.user_id;
-div.textContent=(senderId===user.id?"あなた":"相手")+"： "+m.content;
+ div.textContent=(senderId===user.id?"あなた":"相手")+"： "+m.content;
  $("messages").appendChild(div);
  $("messages").scrollTop=$("messages").scrollHeight;
 }
- 
+
+function stopMessageUpdates(){
+ clearInterval(messagePoll);
+ messagePoll=null;
+
+ if(channel){
+  db.removeChannel(channel);
+  channel=null;
+ }
+}
+
+function handleRoomEnded(){
+ stopMessageUpdates();
+ roomId=null;
+ partnerId=null;
+ lastMessageSignature="";
+ hide("chat");
+ show("matching");
+ status("相手がチャットを終了しました");
+}
 
 function subscribe(){
- if(channel)db.removeChannel(channel);
+ stopMessageUpdates();
 
- channel=db.channel("room-"+roomId)
+ const currentRoom=roomId;
+ if(!currentRoom)return;
+
+ channel=db.channel("room-"+currentRoom)
  .on("postgres_changes",{
   event:"INSERT",
   schema:"public",
   table:"messages",
-  filter:"room_id=eq."+roomId
- },payload=>{
-  addMessage(payload.new);
+  filter:"room_id=eq."+currentRoom
+ },()=>{
+  loadMessages(true);
  })
  .on("postgres_changes",{
   event:"UPDATE",
   schema:"public",
   table:"chat_rooms",
-  filter:"id=eq."+roomId
+  filter:"id=eq."+currentRoom
  },payload=>{
-  if(payload.new.status==="ended"){
-   if(channel)db.removeChannel(channel);
-   channel=null;
-   clearInterval(messagePoll);
-   messagePoll=null;
-   roomId=null;
-   partnerId=null;
-   hide("chat");
-   show("matching");
-   status("相手がチャットを終了しました");
+  if(payload.new.status==="ended"&&roomId===currentRoom){
+   handleRoomEnded();
   }
  })
- .subscribe();
+ .subscribe(state=>{
+  if(state==="CHANNEL_ERROR"||state==="TIMED_OUT"){
+   status("リアルタイム接続が不安定です。自動受信を続けます。");
+  }
+ });
 
  clearInterval(messagePoll);
  messagePoll=setInterval(()=>{
-  if(roomId)loadMessages();
- },1500);
+  if(roomId===currentRoom)loadMessages();
+ },1000);
 }
 
-let sending = false;
+document.addEventListener("visibilitychange",()=>{
+ if(!document.hidden&&roomId)loadMessages(true);
+});
 
-$("send").onclick = async () => {
-  if (sending) return;
-  const content = $("message").value.trim();
-  if (!content || !roomId) return;
+window.addEventListener("focus",()=>{
+ if(roomId)loadMessages(true);
+});
 
-  sending = true;
-  $("send").disabled = true;
+let sending=false;
 
-  const { error } = await db.rpc("send_message", {
-    p_room_id: roomId,
-    p_content: content
+$("send").onclick=async()=>{
+ if(sending)return;
+ const content=$("message").value.trim();
+ const currentRoom=roomId;
+ if(!content||!currentRoom)return;
+
+ sending=true;
+ $("send").disabled=true;
+
+ try{
+  const {error}=await db.rpc("send_message",{
+   p_room_id:currentRoom,
+   p_content:content
   });
 
-  if (error) {
-    status("送信エラー：" + error.message);
-  } else {
-    $("message").value = "";
-    await loadMessages();
+  if(error){
+   status("送信エラー："+error.message);
+  }else{
+   $("message").value="";
+   await loadMessages(true);
   }
-
-  sending = false;
-  $("send").disabled = false;
+ }catch(e){
+  status("送信エラー："+e.message);
+ }finally{
+  sending=false;
+  $("send").disabled=false;
+ }
 };
 
 $("message").onkeydown=e=>{
@@ -232,15 +290,15 @@ $("message").onkeydown=e=>{
 async function leaveRoom(notify=true){
  const oldRoomId=roomId;
 
+ stopMessageUpdates();
+ clearInterval(poll);
+ poll=null;
+
  roomId=null;
  partnerId=null;
+ lastMessageSignature="";
 
- if(channel){
-  await db.removeChannel(channel);
-  channel=null;
- }
-
- if(notify && oldRoomId){
+ if(notify&&oldRoomId){
   await db.rpc("end_chat",{p_room_id:oldRoomId});
  }
 
