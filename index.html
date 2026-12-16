@@ -171,7 +171,7 @@ function subscribe(){
   table:"messages",
   filter:"room_id=eq."+roomId
  },payload=>{
-  if(payload.new.sender_id!==user.id)addMessage(payload.new);
+  addMessage(payload.new);
  })
  .on("postgres_changes",{
   event:"UPDATE",
