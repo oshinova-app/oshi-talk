@@ -2,6 +2,7 @@
 
 
 
+
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -17,6 +18,7 @@ h1{text-align:center;color:#ff75bd;font-size:34px}
 .sub{text-align:center;color:#aaa;margin-bottom:25px}
 .card{background:#211b2d;border-radius:16px;padding:18px;margin:14px 0}
 input,select,textarea{width:100%;padding:13px;border:0;border-radius:9px;margin:7px 0;background:#342b43;color:white;font-size:16px}
+input[type=checkbox]{width:auto;margin:0 7px 0 0;accent-color:#ff75bd}
 button{border:0;border-radius:10px;padding:13px;background:#ff75bd;color:#241326;font-weight:bold;font-size:15px;margin:5px 3px;cursor:pointer}
 button.secondary{background:#51465f;color:white}
 button.danger{background:#e94d68;color:white}
@@ -30,6 +32,12 @@ button:disabled{opacity:.4}
 #status{text-align:center;color:#ffb5dc;min-height:25px}
 #onlineCount{text-align:center;color:#8fffc1;font-size:14px;margin:10px 0}
 .hidden{display:none}
+.legal{background:#342b43;border-radius:9px;margin:12px 0;padding:12px;font-size:13px;line-height:1.7}
+.legal summary{color:#ffb5dc;font-weight:bold;cursor:pointer}
+.legal-content{padding-top:10px;color:#ddd;white-space:normal}
+.legal-content h4{color:#ffb5dc;margin:14px 0 5px}
+.agree{display:flex;align-items:flex-start;gap:5px;font-size:13px;line-height:1.6;margin:15px 3px}
+.agree input{flex-shrink:0;margin-top:3px}
 </style>
 </head>
 <body>
@@ -50,7 +58,90 @@ button:disabled{opacity:.4}
 </select>
 <input id="favorite" maxlength="40" placeholder="好きなグループ・推し（任意）">
 <input id="location" maxlength="30" placeholder="住んでいる地域（任意・例：新潟県）">
-<button id="save">設定して始める</button>
+
+<details class="legal">
+<summary>利用規約を確認する</summary>
+<div class="legal-content">
+<h4>第1条（適用）</h4>
+本規約は、OSHINOVA（以下「本サービス」）の利用条件を定めるものです。利用者は本規約に同意したうえで本サービスを利用するものとします。
+
+<h4>第2条（サービス内容）</h4>
+本サービスは、推し活や好きなアイドルなどをきっかけに、利用者同士が匿名で交流できるランダムチャットサービスです。サービス内容は予告なく変更・停止される場合があります。
+
+<h4>第3条（禁止事項）</h4>
+利用者は、以下の行為をしてはいけません。
+<ul>
+<li>誹謗中傷、脅迫、嫌がらせ、差別的な発言</li>
+<li>わいせつな内容、暴力的な内容の送信</li>
+<li>個人情報や他人の情報を無断で公開する行為</li>
+<li>営業、宣伝、勧誘、宗教・政治活動など本来の目的から外れた利用</li>
+<li>出会い・交際を主な目的とした利用</li>
+<li>なりすまし、不正アクセス、システムへの妨害</li>
+<li>法令または公序良俗に反する行為</li>
+<li>その他、運営が不適切と判断する行為</li>
+</ul>
+
+<h4>第4条（利用停止・ブロック）</h4>
+運営は、利用者が本規約に違反した場合、事前通知なく利用制限、アカウント停止その他必要な措置を行うことがあります。利用者はブロック・通報機能を利用できます。
+
+<h4>第5条（免責事項）</h4>
+利用者間のやり取りは利用者自身の責任で行うものとします。運営は、利用者間のトラブル、投稿内容、サービスの中断・停止等によって生じた損害について、法令上認められる範囲で責任を負いません。
+
+<h4>第6条（サービスの変更・終了）</h4>
+運営は、必要に応じて本サービスの内容を変更し、または提供を終了することがあります。
+
+<h4>第7条（規約の変更）</h4>
+運営は必要に応じて本規約を変更できます。変更後の規約は、本サービス上に掲載した時点から適用されます。
+
+<h4>第8条（準拠法）</h4>
+本規約は日本法に準拠します。
+</div>
+</details>
+
+<details class="legal">
+<summary>プライバシーポリシーを確認する</summary>
+<div class="legal-content">
+<h4>1. 取得する情報</h4>
+本サービスでは、以下の情報を取得する場合があります。
+<ul>
+<li>ニックネーム</li>
+<li>好きなジャンル</li>
+<li>好きなグループ・推し（任意）</li>
+<li>居住地域（任意）</li>
+<li>チャットのメッセージ内容</li>
+<li>サービス利用状況や接続に関する情報</li>
+<li>通報・ブロックに関する情報</li>
+</ul>
+
+<h4>2. 利用目的</h4>
+取得した情報は、マッチング、チャット機能の提供、サービスの改善、不正利用や迷惑行為への対応、問い合わせ対応のために利用します。
+
+<h4>3. 情報の管理</h4>
+運営は、取得した情報について適切な管理に努め、不正アクセスや漏えい等の防止に取り組みます。
+
+<h4>4. 第三者提供</h4>
+法令に基づく場合を除き、本人の同意なく個人情報を第三者に提供しません。ただし、サービス提供に必要な外部サービスの利用や、法令に基づく対応を行う場合があります。
+
+<h4>5. 外部サービス</h4>
+本サービスは、認証・データ保存・チャット機能等のためにSupabaseなどの外部サービスを利用しています。情報はサービス提供に必要な範囲で外部サービス上に保存・処理される場合があります。
+
+<h4>6. 情報の保存・削除</h4>
+取得した情報は、利用目的に必要な範囲で保存します。不要となった情報は、合理的な範囲で削除または適切に処理します。
+
+<h4>7. 利用者の注意事項</h4>
+チャット内で住所、電話番号、SNSアカウント、氏名などの個人情報を送信しないでください。相手から個人情報を求められても安易に共有しないでください。
+
+<h4>8. ポリシーの変更</h4>
+本ポリシーは、必要に応じて変更することがあります。変更後の内容は本サービス上に掲載します。
+</div>
+</details>
+
+<label class="agree">
+<input type="checkbox" id="agreeTerms">
+<span>利用規約とプライバシーポリシーを確認し、内容に同意して利用を開始します。</span>
+</label>
+
+<button id="save" disabled>同意して始める</button>
 </div>
 
 <div id="matching" class="card hidden">
@@ -96,6 +187,10 @@ const status=t=>$("status").textContent=t;
 const show=id=>$(id).classList.remove("hidden");
 const hide=id=>$(id).classList.add("hidden");
 
+$("agreeTerms").addEventListener("change",()=>{
+ $("save").disabled=!$("agreeTerms").checked;
+});
+
 async function heartbeat(){
  if(!user)return;
  const {error}=await db.rpc("heartbeat");
@@ -134,6 +229,7 @@ async function init(){
 init();
 
 $("save").onclick=async()=>{
+ if(!$("agreeTerms").checked)return status("利用規約とプライバシーポリシーへの同意が必要です");
  if(!user)return status("接続中です。少し待ってください");
 
  const nickname=$("nickname").value.trim();
